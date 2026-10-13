@@ -6,24 +6,17 @@
 import express from 'express';
 import path from 'path';
 import dotenv from 'dotenv';
-import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 
 dotenv.config();
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
-// Initialize GoogleGenAI with server-side api key
-// MUST set 'User-Agent' to 'aistudio-build' inside httpOptions
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    }
-  }
-});
+// Provedor de IA externo (OpenAI-compatível), configurado no ambiente de produção
+const AI_BASE_URL = (process.env.AI_BASE_URL || 'https://ia.alfst.com.br').replace(/\/$/, '');
+const AI_MODEL = process.env.AI_MODEL || 'mimo-v2.6-flash';
+const AI_API_KEY = process.env.AI_API_KEY;
 
 // Helper: check if message contains Portuguese offensive or obscene words
 function containsOffensiveContent(text: string): boolean {
@@ -85,7 +78,7 @@ O que você acha de deixarmos essas palavras de lado e recomeçarmos com uma per
 
 app.use(express.json());
 
-/// API: Process chat query with Gemini
+/// API: Process chat query with an OpenAI-compatible provider
 app.post('/api/chat', async (req, res) => {
   try {
     const { message, history, currentSubject, tutorName, tutorPersonality, tutorRole } = req.body;
@@ -106,23 +99,18 @@ app.post('/api/chat', async (req, res) => {
       return;
     }
 
-    // Map client conversation history to Gemini role format
-    // role: 'user' or 'model'
-    const formattedContents = [];
+    // Map client conversation to OpenAI-compatible message roles
+    const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [];
     if (history && Array.isArray(history)) {
       for (const item of history) {
-        formattedContents.push({
-          role: item.sender === 'user' ? 'user' : 'model',
-          parts: [{ text: item.text }]
-        });
+        if (item?.text) {
+          messages.push({
+            role: item.sender === 'user' ? 'user' : 'assistant',
+            content: item.text,
+          });
+        }
       }
     }
-
-    // Add the current student message
-    formattedContents.push({
-      role: 'user',
-      parts: [{ text: `[Matéria Atual Selecionada: ${currentSubject || 'Geral/Todas'}] — ${message}` }]
-    });
 
     // Define pedagogical system instruction for guiding (and not giving direct answers)
     const systemInstruction = `Você é o/a Tutor/Tutora virtual do Chat.Estudo, chamado(a) "${tName}" (seu papel: "${tRole}").
@@ -158,22 +146,46 @@ Instruções Operacionais de Resposta:
 
 Seja um tutor mentor paciente, caloroso e dinâmico. Frases rítmicas e bem estruturadas para que o sintetizador de voz (leitor de tela) do applet pronuncie as explicações com clareza e emoção acolhedora.`;
 
-    // Query Gemini 3.5 Flash
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash',
-      contents: formattedContents,
-      config: {
-        systemInstruction,
-        temperature: 0.8,
-        topP: 0.9,
-      }
+    if (!AI_API_KEY) {
+      throw new Error('AI_API_KEY não configurada. Defina-a nas variáveis de ambiente.');
+    }
+
+    messages.unshift({ role: 'system', content: systemInstruction });
+    messages.push({
+      role: 'user',
+      content: `[Matéria Atual Selecionada: ${currentSubject || 'Geral/Todas'}] — ${message}`,
     });
 
-    const replyText = response.text || 'Desculpe, tive dificuldades para formular uma pergunta guia para você. Vamos tentar de outra forma?';
+    const response = await fetch(`${AI_BASE_URL}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${AI_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: AI_MODEL,
+        messages,
+        temperature: 0.8,
+        top_p: 0.9,
+        stream: false,
+      }),
+    });
+
+    const data = await response.json().catch(() => null) as {
+      choices?: Array<{ message?: { content?: string } }>;
+      error?: { message?: string };
+    } | null;
+
+    if (!response.ok) {
+      throw new Error(data?.error?.message || `A IA retornou o status ${response.status}.`);
+    }
+
+    const replyText = data?.choices?.[0]?.message?.content
+      || 'Desculpe, tive dificuldades para formular uma pergunta guia para você. Vamos tentar de outra forma?';
     res.json({ message: replyText });
 
   } catch (error: any) {
-    console.error('Gemini API Error:', error);
+    console.error('AI API Error:', error);
     res.status(500).json({ error: error.message || 'Erro interno ao processar sugestão do Tutor.' });
   }
 });
