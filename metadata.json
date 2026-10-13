@@ -2,5 +2,5 @@
   "name": "Chat.Estudo",
   "description": "Um chat interativo com suporte a voz e acessibilidade para baixa visão que ajuda estudantes do Ensino Médio a compreender conteúdos escolares através do raciocínio lógico, sem dar respostas prontas.",
   "requestFramePermissions": ["microphone"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_OPENAI_COMPATIBLE_API"]
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

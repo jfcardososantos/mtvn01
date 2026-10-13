@@ -11,8 +11,9 @@ import ChatWindow from './components/ChatWindow';
 import ExamplePrompts from './components/ExamplePrompts';
 import TutorSelector from './components/TutorSelector';
 import EnemStudies from './components/EnemStudies';
+import RedacaoEnem from './components/RedacaoEnem';
 import { playChime, speakWithTTS } from './utils/speech';
-import { Mic, Send, Sparkles, GraduationCap, Volume2, MicOff, BookOpen, MessageSquare, Flame } from 'lucide-react';
+import { Mic, Send, Sparkles, GraduationCap, Volume2, MicOff, BookOpen, MessageSquare, Flame, PenTool } from 'lucide-react';
 import appLogo from './assets/images/app_logo_1779452554356.png';
 
 export default function App() {
@@ -35,7 +36,7 @@ export default function App() {
   };
 
   const [activeTutor, setActiveTutor] = useState<Tutor>(() => getTutorForSubject(SUBJECTS[0].id));
-  const [activeTab, setActiveTab] = useState<'chat' | 'enem'>('chat');
+  const [activeTab, setActiveTab] = useState<'chat' | 'redacao' | 'enem'>('chat');
 
   // Voice Speech Recognition States
   const [isListening, setIsListening] = useState(false);
@@ -316,14 +317,14 @@ export default function App() {
         </section>
 
         {/* Navigation Tabs Switcher */}
-        <div className="flex border-b border-purple-200/50 justify-center gap-4 py-1" id="tab-switcher-nav">
+        <div className="flex border-b border-purple-200/50 justify-center gap-2 sm:gap-4 py-1" id="tab-switcher-nav">
           <button
             onClick={() => {
               playChime('click');
               speakWithTTS('Aba Dúvidas e Tutoria ativa.', settings, undefined, undefined, activeTutor);
               setActiveTab('chat');
             }}
-            className={`flex items-center gap-2 px-5 py-3 rounded-t-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider border-b-4 transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-3 sm:px-5 py-3 rounded-t-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider border-b-4 transition-all cursor-pointer ${
               activeTab === 'chat'
                 ? settings.highContrast
                   ? 'border-yellow-400 bg-yellow-450/20 text-yellow-400 font-black'
@@ -337,6 +338,35 @@ export default function App() {
             <MessageSquare className="w-4 h-4" />
             <span>Dúvidas &amp; Tutores</span>
           </button>
+
+          <button
+            onClick={() => {
+              playChime('click');
+              speakWithTTS('Aba Redação ENEM Nota 1000 ativa. Veja estrutura dissertativa-argumentativa, repertórios e dicas.', settings, undefined, undefined, activeTutor);
+              setActiveTab('redacao');
+              // Auto-assign Helena as the writing tutor if not already
+              if (activeTutor.id !== 'helena') {
+                const helena = TUTORS.find(t => t.id === 'helena');
+                if (helena) setActiveTutor(helena);
+              }
+            }}
+            className={`flex items-center gap-2 px-3 sm:px-5 py-3 rounded-t-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider border-b-4 transition-all cursor-pointer ${
+              activeTab === 'redacao'
+                ? settings.highContrast
+                  ? 'border-yellow-400 bg-yellow-450/20 text-yellow-400 font-black'
+                  : 'border-rose-600 bg-rose-50 text-rose-950 shadow-xs'
+                : settings.highContrast
+                  ? 'border-transparent text-yellow-600 hover:text-yellow-400'
+                  : 'border-transparent text-purple-950/60 hover:text-purple-950 hover:bg-purple-100/40'
+            }`}
+            aria-label="Aba Redação do ENEM com dicas e repertórios nota 1000"
+          >
+            <PenTool className="w-4 h-4 text-rose-500" />
+            <span className="flex items-center gap-1.5">
+              Redação ENEM
+              <span className="bg-rose-500 text-white font-black text-[9px] px-1.5 py-0.2 rounded-full">NOTA 1000</span>
+            </span>
+          </button>
           
           <button
             onClick={() => {
@@ -344,7 +374,7 @@ export default function App() {
               speakWithTTS('Aba Guia de Estudos do Enem ativa. Veja os temas mais cobrados e dicas estratégicas.', settings, undefined, undefined, activeTutor);
               setActiveTab('enem');
             }}
-            className={`flex items-center gap-2 px-5 py-3 rounded-t-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider border-b-4 transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-3 sm:px-5 py-3 rounded-t-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider border-b-4 transition-all cursor-pointer ${
               activeTab === 'enem'
                 ? settings.highContrast
                   ? 'border-yellow-400 bg-yellow-450/20 text-yellow-400 font-black'
@@ -391,6 +421,43 @@ export default function App() {
                 settings={settings}
               />
             </section>
+
+            {/* Quick helper banner when Redação is selected in chat */}
+            {activeSubject.id === 'redacao' && (
+              <div 
+                className={`p-3.5 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-3 ${
+                  settings.highContrast
+                    ? 'bg-black border-yellow-400 text-yellow-400 font-bold'
+                    : 'bg-rose-50 border-rose-200 text-rose-950'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 text-xs text-left">
+                  <span className="text-xl" aria-hidden="true">✍️</span>
+                  <div>
+                    <span className="font-extrabold block text-rose-700 dark:text-yellow-400">
+                      Você está estudando Redação do ENEM!
+                    </span>
+                    <span className="opacity-90">
+                      Explore a estrutura dos 4 parágrafos, conectivos e o banco completo de repertórios socioculturais.
+                    </span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => {
+                    playChime('click');
+                    speakWithTTS('Abrindo Guia e Oficina de Redação Nota 1000.', settings, undefined, undefined, activeTutor);
+                    setActiveTab('redacao');
+                  }}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer transition-all ${
+                    settings.highContrast
+                      ? 'bg-yellow-400 text-black hover:bg-yellow-350'
+                      : 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm'
+                  }`}
+                >
+                  Abrir Guia Nota 1000 ✍️
+                </button>
+              </div>
+            )}
 
             {/* Module 4: Active prompts & Chat dialogue flow */}
             <section aria-label="Conversa com o Tutor" className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
@@ -539,6 +606,26 @@ export default function App() {
               </div>
             </section>
           </>
+        ) : activeTab === 'redacao' ? (
+          <section aria-label="Oficina e Guia de Redação do ENEM">
+            <RedacaoEnem 
+              settings={settings}
+              activeTutor={activeTutor}
+              onConsultTutor={(prompt) => {
+                const redacaoSubj = SUBJECTS.find(s => s.id === 'redacao') || SUBJECTS[0];
+                setActiveSubject(redacaoSubj);
+                const helena = TUTORS.find(t => t.id === 'helena') || TUTORS[0];
+                setActiveTutor(helena);
+                setInputText(prompt);
+                setActiveTab('chat');
+                
+                // Automatically send prompt to tutor
+                setTimeout(() => {
+                  handleSendMessage(prompt);
+                }, 300);
+              }}
+            />
+          </section>
         ) : (
           <section aria-label="Central de Estudos ENEM">
             <EnemStudies 

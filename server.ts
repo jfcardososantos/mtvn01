@@ -6,15 +6,24 @@
 import express from 'express';
 import path from 'path';
 import dotenv from 'dotenv';
+import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 
 dotenv.config();
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
-const AI_BASE_URL = (process.env.AI_BASE_URL || 'https://ia.alfst.com.br').replace(/\/$/, '');
-const AI_MODEL = process.env.AI_MODEL || 'deepseek-chat';
-const AI_API_KEY = process.env.AI_API_KEY;
+const PORT = 3000;
+
+// Initialize GoogleGenAI with server-side api key
+// MUST set 'User-Agent' to 'aistudio-build' inside httpOptions
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: {
+    headers: {
+      'User-Agent': 'aistudio-build',
+    }
+  }
+});
 
 // Helper: check if message contains Portuguese offensive or obscene words
 function containsOffensiveContent(text: string): boolean {
@@ -76,7 +85,7 @@ O que você acha de deixarmos essas palavras de lado e recomeçarmos com uma per
 
 app.use(express.json());
 
-/// API: Process chat query with an OpenAI-compatible provider
+/// API: Process chat query with Gemini
 app.post('/api/chat', async (req, res) => {
   try {
     const { message, history, currentSubject, tutorName, tutorPersonality, tutorRole } = req.body;
@@ -97,18 +106,23 @@ app.post('/api/chat', async (req, res) => {
       return;
     }
 
-    // Map the client conversation to OpenAI-compatible message roles.
-    const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [];
+    // Map client conversation history to Gemini role format
+    // role: 'user' or 'model'
+    const formattedContents = [];
     if (history && Array.isArray(history)) {
       for (const item of history) {
-        if (item?.text) {
-          messages.push({
-            role: item.sender === 'user' ? 'user' : 'assistant',
-            content: item.text,
-          });
-        }
+        formattedContents.push({
+          role: item.sender === 'user' ? 'user' : 'model',
+          parts: [{ text: item.text }]
+        });
       }
     }
+
+    // Add the current student message
+    formattedContents.push({
+      role: 'user',
+      parts: [{ text: `[Matéria Atual Selecionada: ${currentSubject || 'Geral/Todas'}] — ${message}` }]
+    });
 
     // Define pedagogical system instruction for guiding (and not giving direct answers)
     const systemInstruction = `Você é o/a Tutor/Tutora virtual do Chat.Estudo, chamado(a) "${tName}" (seu papel: "${tRole}").
@@ -131,53 +145,35 @@ Instruções Operacionais de Resposta:
    - Biologia: use as defesas de nosso próprio corpo (vacinas), plantas de jardim, pets ou ecologia de parques.
    - Artes, Redação, Línguas (Espanhol/Inglês) e Ciências Humanas: faça paralelos interessantes com posts em redes sociais, memes, charges, letras de música do momento, filmes de heróis ou séries famosas.
 3. Use formatação limpa e de alta visibilidade: parágrafos curtos (com no máximo 3 linhas), emojis marcadores intuitivos, e termos-chave em **negrito** de forma oportuna. Isso auxilia demais estudantes de baixa visão ou que cansam ao ler textos longos.
-4. Finalize sua mensagem com uma ÚNICA PERGUNTA GUIA instigante ou um pequeno desafio prático. Peça para o estudante responder a essa pergunta com o que ele pensa, para que ele descubra a resposta.
-5. Se o aluno errar uma tentativa, encoraje-o com entusiasmo! "Excelente tentativa! Você teve uma ótima lógica no passo X, mas repare no passo Y. O que aconteceria se você trocasse o sinal ali? Vamos tentar de novo?".
-6. A matéria/contexto atual de estudo selecionada é: ${currentSubject || 'Geral'}. Adapte sua linguagem para essa matéria escolar.
-7. COMPORTAMENTO DE RESPEITO E SEGURANÇA (CRÍTICO): Se o estudante utilizar palavras de baixo calão, expressões ofensivas, piadas obscenas, insultos pessoais ou manifestar atitudes desrespeitosas com você, você é instruído a não responder à pergunta acadêmica. Em vez disso, você deve dar um sermão extremamente educado, amigável, acolhedor e positivo, mas muito firme, lembrando-o sobre a importância do respeito e da linguagem adequada no ambiente escolar, incentivando-o a reformular sua frase para prosseguirem juntos.
+4. DIRETRIZ ESPECIAL PARA REDAÇÃO DO ENEM (MODELO DISSERTATIVO-ARGUMENTATIVO):
+   - Quando o estudante estiver em Redação ou perguntar sobre dicas, repertórios socioculturais, conectivos ou estrutura dissertativa-argumentativa:
+   - VOCÊ DEVE FORNECER REPERTÓRIOS REAIS, DIVERSIFICADOS E NÃO-CORINGAS COM GENEROSIDADE! Fuja de citações batidas ou generalistas (evite fórmulas clichês como citar Bauman, Hobbes ou a CF/88 para qualquer tema, a menos que o aluno peça especificamente). Priorize pensadores e obras autênticas brasileiras e mundiais específicas: Milton Santos ("O Espaço do Cidadão"), Carolina Maria de Jesus ("Quarto de Despejo"), Achille Mbembe ("Necropolítica"), Lélia Gonzalez ("Amefricanidade"), Graciliano Ramos ("Vidas Secas"), Habermas ("Agir Comunicativo"), Conceição Evaristo, Aziz Ab'Sáber, Rachel Carson ou marcos históricos precisos como a Revolta da Vacina de 1904. Explique o conceito com clareza e ensine como torná-lo um argumento produtivo vinculado à tese.
+   - Para CONECTIVOS: ensine o aluno a fugir dos operadores viciados e manjadíssimos como "Ademais", "Além disso" e "Portanto". Sugira operadores argumentativos sofisticados como "Em plano primordial", "Não bastasse esse revés", "Concomitantemente", "Diante desse panorama excludente", "Malgrado os avanços...", "Porquanto", garantindo nota 200 na Competência 4.
+   - Forneça dicas práticas para os 4 parágrafos (Introdução com contextualização e tese clara; D1 e D2 com causa e consequência; e Conclusão com a Proposta de Intervenção completa cobrindo os 5 elementos obrigatórios: Agente, Ação, Meio/Modo, Efeito e Detalhamento).
+   - Apresente a sugestão com clareza e termine instigando o aluno com uma pergunta-guia prática para ele aplicar a ideia no texto dele.
+5. Finalize sua mensagem com uma ÚNICA PERGUNTA GUIA instigante ou um pequeno desafio prático. Peça para o estudante responder a essa pergunta com o que ele pensa, para que ele descubra a resposta ou aplique a ideia.
+6. Se o aluno errar uma tentativa, encoraje-o com entusiasmo! "Excelente tentativa! Você teve uma ótima lógica no passo X, mas repare no passo Y. O que aconteceria se você trocasse o sinal ali? Vamos tentar de novo?".
+7. A matéria/contexto atual de estudo selecionada é: ${currentSubject || 'Geral'}. Adapte sua linguagem para essa matéria escolar.
+8. COMPORTAMENTO DE RESPEITO E SEGURANÇA (CRÍTICO): Se o estudante utilizar palavras de baixo calão, expressões ofensivas, piadas obscenas, insultos pessoais ou manifestar atitudes desrespeitosas com você, você é instruído a não responder à pergunta acadêmica. Em vez disso, você deve dar um sermão extremamente educado, amigável, acolhedor e positivo, mas muito firme, lembrando-o sobre a importância do respeito e da linguagem adequada no ambiente escolar, incentivando-o a reformular sua frase para prosseguirem juntos.
 
 Seja um tutor mentor paciente, caloroso e dinâmico. Frases rítmicas e bem estruturadas para que o sintetizador de voz (leitor de tela) do applet pronuncie as explicações com clareza e emoção acolhedora.`;
 
-    if (!AI_API_KEY) {
-      throw new Error('AI_API_KEY não configurada. Defina-a nas variáveis de ambiente.');
-    }
-
-    messages.unshift({ role: 'system', content: systemInstruction });
-    messages.push({
-      role: 'user',
-      content: `[Matéria Atual Selecionada: ${currentSubject || 'Geral/Todas'}] — ${message}`,
-    });
-
-    const response = await fetch(`${AI_BASE_URL}/v1/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${AI_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: AI_MODEL,
-        messages,
+    // Query Gemini 3.5 Flash
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.5-flash',
+      contents: formattedContents,
+      config: {
+        systemInstruction,
         temperature: 0.8,
-        top_p: 0.9,
-        stream: false,
-      }),
+        topP: 0.9,
+      }
     });
 
-    const data = await response.json().catch(() => null) as {
-      choices?: Array<{ message?: { content?: string } }>;
-      error?: { message?: string };
-    } | null;
-
-    if (!response.ok) {
-      throw new Error(data?.error?.message || `A IA retornou o status ${response.status}.`);
-    }
-
-    const replyText = data?.choices?.[0]?.message?.content
-      || 'Desculpe, tive dificuldades para formular uma pergunta guia para você. Vamos tentar de outra forma?';
+    const replyText = response.text || 'Desculpe, tive dificuldades para formular uma pergunta guia para você. Vamos tentar de outra forma?';
     res.json({ message: replyText });
 
   } catch (error: any) {
-    console.error('AI API Error:', error);
+    console.error('Gemini API Error:', error);
     res.status(500).json({ error: error.message || 'Erro interno ao processar sugestão do Tutor.' });
   }
 });

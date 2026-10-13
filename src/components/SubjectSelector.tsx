@@ -89,6 +89,16 @@ export default function SubjectSelector({
               }`}>
                 {subject.name}
               </span>
+
+              {subject.id === 'redacao' && (
+                <span className={`mt-1 text-[9px] font-black uppercase px-1.5 py-0.2 rounded-full ${
+                  settings.highContrast
+                    ? 'bg-yellow-400 text-black'
+                    : 'bg-rose-500 text-white'
+                }`}>
+                  NOTA 1000
+                </span>
+              )}
             </button>
           );
         })}
